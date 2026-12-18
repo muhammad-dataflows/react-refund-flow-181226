@@ -1,8 +1,19 @@
-import { createBrowserRouter, RouterProvider } from 'react-router';
-import { homeRoutes } from '@/features/home/routes';
+import { createBrowserRouter, Navigate, RouterProvider, type RouteObject } from 'react-router';
+import { ORDERS_PATH, ordersRoutes } from '@/features/orders/routes';
+import { AppLayout } from './AppLayout';
 
-/** Each feature exports its own route objects; register them here. */
-export const router = createBrowserRouter([...homeRoutes]);
+export const routes: RouteObject[] = [
+  {
+    element: <AppLayout />,
+    children: [
+      { index: true, element: <Navigate to={ORDERS_PATH} replace /> },
+      ...ordersRoutes,
+      { path: '*', element: <Navigate to={ORDERS_PATH} replace /> },
+    ],
+  },
+];
+
+export const router = createBrowserRouter(routes);
 
 export function AppRouter() {
   return <RouterProvider router={router} />;

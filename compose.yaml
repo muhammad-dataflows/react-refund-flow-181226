@@ -1,5 +1,3 @@
-# Production-like stack: compiled API + nginx-served client.
-#   docker compose up --build
 services:
   server:
     build:
