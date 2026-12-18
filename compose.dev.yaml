@@ -1,0 +1,28 @@
+# Development stack with hot reload (source is bind-mounted).
+#   docker compose -f compose.dev.yaml up --build
+services:
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+      target: dev
+    environment:
+      PORT: 4000
+    ports:
+      - "${SERVER_PORT:-4000}:4000"
+    volumes:
+      - ./server/src:/app/server/src
+
+  client:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+      target: dev
+    environment:
+      API_PROXY_TARGET: http://server:4000
+    ports:
+      - "${CLIENT_PORT:-5173}:5173"
+    volumes:
+      - ./client/src:/app/client/src
+    depends_on:
+      - server
