@@ -2,9 +2,16 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '@/app.js';
 import { ordersSeed } from '@/features/orders/orders.seed.js';
-import { listOrders, resetOrders } from '@/features/orders/orders.store.js';
+import { getOrder, listOrders, resetOrders, saveOrder } from '@/features/orders/orders.store.js';
+import { applyRefund, planRefund } from '@/features/refunds/refund-calculation.js';
 
 const app = createApp();
+
+const refundOrder = (orderId: string) => {
+  const order = getOrder(orderId);
+  if (!order) throw new Error(`Missing ${orderId}`);
+  saveOrder(applyRefund(order, planRefund(order, {})));
+};
 
 describe('orders API', () => {
   beforeEach(() => {
@@ -26,11 +33,11 @@ describe('orders API', () => {
     });
 
     it('paginates with page and pageSize', async () => {
-      const res = await request(app).get('/api/orders').query({ page: 2, pageSize: 2 });
+      const res = await request(app).get('/api/orders').query({ page: 2, pageSize: 1 });
 
       expect(res.status).toBe(200);
-      expect(res.body.data.map((o: { orderId: string }) => o.orderId)).toEqual(['ORD-10484', 'ORD-10485']);
-      expect(res.body.meta).toEqual({ page: 2, pageSize: 2, total: 5, totalPages: 3 });
+      expect(res.body.data.map((o: { orderId: string }) => o.orderId)).toEqual(['ORD-10483']);
+      expect(res.body.meta).toEqual({ page: 2, pageSize: 1, total: 2, totalPages: 2 });
     });
 
     it('returns an empty page past the end', async () => {
@@ -38,10 +45,36 @@ describe('orders API', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.data).toEqual([]);
-      expect(res.body.meta.total).toBe(5);
+      expect(res.body.meta.total).toBe(2);
     });
 
-    it.each([{ page: 0 }, { page: 'abc' }, { pageSize: 0 }, { pageSize: 101 }])(
+    it('lists every status when no status filter is given', async () => {
+      refundOrder('ORD-10483');
+      const res = await request(app).get('/api/orders');
+
+      expect(res.body.data.map((o: { status: string }) => o.status)).toEqual(['completed', 'refunded']);
+    });
+
+    it.each([
+      ['completed', ['ORD-10482']],
+      ['refunded', ['ORD-10483']],
+    ])('filters by status=%s', async (status, ids) => {
+      refundOrder('ORD-10483');
+      const res = await request(app).get('/api/orders').query({ status });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.map((o: { orderId: string }) => o.orderId)).toEqual(ids);
+      expect(res.body.meta).toEqual({ page: 1, pageSize: 10, total: 1, totalPages: 1 });
+    });
+
+    it('returns an empty page when no order has that status', async () => {
+      const res = await request(app).get('/api/orders').query({ status: 'refunded' });
+
+      expect(res.body.data).toEqual([]);
+      expect(res.body.meta).toEqual({ page: 1, pageSize: 10, total: 0, totalPages: 0 });
+    });
+
+    it.each([{ page: 0 }, { page: 'abc' }, { pageSize: 0 }, { pageSize: 101 }, { status: 'cancelled' }, { status: 'all' }])(
       'rejects invalid query %o with 400',
       async (query) => {
         const res = await request(app).get('/api/orders').query(query);
@@ -62,6 +95,28 @@ describe('orders API', () => {
         unitPrice: 2,
         status: 'refunded',
       });
+    });
+  });
+
+  describe('GET /api/orders/statuses', () => {
+    it('lists the statuses the order list can be filtered by', async () => {
+      const res = await request(app).get('/api/orders/statuses');
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        data: [
+          { value: 'completed', label: 'Completed' },
+          { value: 'refunded', label: 'Refunded' },
+        ],
+      });
+    });
+
+    it('offers only statuses the status filter accepts', async () => {
+      const { data } = (await request(app).get('/api/orders/statuses')).body;
+
+      for (const { value } of data) {
+        expect((await request(app).get('/api/orders').query({ status: value })).status).toBe(200);
+      }
     });
   });
 

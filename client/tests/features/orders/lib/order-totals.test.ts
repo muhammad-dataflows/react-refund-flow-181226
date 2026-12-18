@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Order, OrderItem } from '@/features/orders/types';
-import { countRefundedUnits, countUnits, itemTotal, orderTotal, unitTotal } from '@/features/orders/lib/order-totals';
+import { countRefundedUnits, countUnits, itemTotal, orderTotal, refundedTotal, unitTotal } from '@/features/orders/lib/order-totals';
+import { mixedOrderFixture, refundedOrderFixture } from '@tests/features/orders/__fixtures__/orders';
 
 const latte: OrderItem = {
   lineId: 'L1',
@@ -87,5 +88,24 @@ describe('order totals', () => {
     expect(countUnits(order)).toBe(5);
     expect(countRefundedUnits(latte)).toBe(1);
     expect(countRefundedUnits(croissant)).toBe(0);
+  });
+
+  it('refundedTotal counts refunded units with their refunded add-ons', () => {
+    // L1-1 13.90 + Extra Shot 2.00
+    expect(refundedTotal(order)).toBe(15.9);
+  });
+
+  it('refundedTotal counts a refunded unit without its add-ons that are still paid', () => {
+    // L1-1 (13.90 + 2.00) + L2-2 11.90; L2-2's add-ons are still paid
+    expect(refundedTotal(mixedOrderFixture)).toBe(27.8);
+  });
+
+  it('refundedTotal includes a refunded delivery fee and equals the order total when everything is refunded', () => {
+    expect(refundedTotal(refundedOrderFixture)).toBe(orderTotal(refundedOrderFixture));
+    expect(refundedTotal({ ...order, deliveryFeeStatus: 'refunded' })).toBe(20.9);
+  });
+
+  it('refundedTotal is zero when nothing is refunded', () => {
+    expect(refundedTotal({ ...order, items: [croissant] })).toBe(0);
   });
 });
