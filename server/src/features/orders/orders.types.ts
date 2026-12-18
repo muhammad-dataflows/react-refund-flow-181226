@@ -1,6 +1,6 @@
 export type PaymentStatus = 'paid' | 'refunded';
 
-export type OrderStatus = 'completed' | 'partially_refunded' | 'refunded' | 'cancelled';
+export type OrderStatus = 'completed' | 'refunded' | 'cancelled';
 
 export interface Addon {
   addonId: string;
