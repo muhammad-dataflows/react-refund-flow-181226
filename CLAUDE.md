@@ -115,9 +115,8 @@ Only create the sub-folders a feature actually needs.
 - `/` redirects to `/orders` (the landing page); unknown paths redirect there too.
 
 ### 5. Documentation
-- `README.md` covers only installation, setup (local and Docker), environment variables, the tech stack, and the commands to run the app and tests.
-- Everything else goes in `DOCUMENTATIONS.md`: features, API reference, data model, sample data, architecture, project structure, testing, Postman, Docker internals.
-- A change that adds or changes a feature, endpoint, field, route or folder must update `DOCUMENTATIONS.md` in the same change. A new script, environment variable or dependency in the stack must update `README.md`.
+- `README.md` stays short: the tech stack in 2 lines, how to run the app as numbered steps (1, 2, 3), and the commands to run tests. Nothing else.
+- A new tech-stack dependency, or a change to how the app or tests are run, must update `README.md`.
 
 ## Commands
 

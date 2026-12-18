@@ -1,128 +1,184 @@
 # Refund Flow
 
-React client plus a mock Express REST API, set up as an npm workspaces monorepo.
+**Frontend:** React, TypeScript, Vite, Tailwind CSS, Radix UI, React Router, TanStack Query, Zustand, axios, React Hook Form + Zod.
 
-For features, the API reference, the data model and the architecture, see **[DOCUMENTATIONS.md](./DOCUMENTATIONS.md)**. For coding conventions, see [CLAUDE.md](./CLAUDE.md).
+**Backend:** Express (TypeScript, in-memory mock data). Tests: Vitest, Testing Library, supertest, Postman/Newman. Docker for both.
 
-## Tech stack
+## How to run
 
-| Area | Technology |
-| --- | --- |
-| Language | TypeScript (strict) |
-| Package manager | npm (workspaces: `client`, `server`) |
-| Client build | Vite |
-| UI | React, Tailwind CSS v4, Radix UI |
-| Routing | React Router |
-| Server state | TanStack Query |
-| Client state | Zustand |
-| HTTP | axios |
-| Forms and validation | React Hook Form, Zod |
-| API | Express 5 (in-memory mock data) |
-| Tests | Vitest, Testing Library (client), supertest (server), Postman/Newman (API) |
-| Containers | Docker, Docker Compose v2, nginx (production client) |
+Needs Node.js 20.19+ and npm, or Docker.
 
-## Requirements
+1. Install dependencies from the project root:
+   ```bash
+   npm install
+   ```
+2. Start the API and the frontend:
+   ```bash
+   npm run dev
+   ```
+   Or with Docker: `npm run docker:dev`
+3. Open http://localhost:5173. The API runs on http://localhost:4000.
 
-- Node.js 20.19+ (developed on Node 24) and npm 10+, **or**
-- Docker with Compose v2
-
-## Installation
-
-From the project root:
+## How to run tests
 
 ```bash
-npm install
+npm test                  # backend + frontend
+npm test -w server        # backend only
+npm test -w client        # frontend only
+npm run typecheck         # TypeScript check
+npm run test:api          # Postman/Newman against the running API (resets its data)
 ```
 
-This installs both workspaces. Skip it if you only use Docker.
+# Written Section
 
-## Running locally
+a) API Endpoints
 
-```bash
-npm run dev
-```
+**1. Health check**
 
-| Service | URL |
-| --- | --- |
-| Client | http://localhost:5173 (opens the Orders page) |
-| API | http://localhost:4000 |
+- **Method / path:** `GET /api/health`
+- **Request:** none
+- **Response `200`:**
+  ```json
+  { "status": "ok" }
+  ```
 
-Vite proxies `/api/*` to the API, so the client needs no extra config.
+**2. List orders (paginated)**
 
-Run one side only:
+- **Method / path:** `GET /api/orders`
+- **Request (query string, all optional):** `page` (integer ≥ 1, default 1), `pageSize` (1 to 100, default 10), `status` (`completed` or `refunded`; leave it out for all orders).
+  Example: `GET /api/orders?page=1&pageSize=10&status=completed`
+- **Response `200`:**
+  ```json
+  {
+    "data": [ Order ],
+    "meta": { "page": 1, "pageSize": 10, "total": 2, "totalPages": 1 }
+  }
+  ```
+- **Response `400`** (invalid query):
+  ```json
+  { "error": "Invalid query: page must be an integer >= 1, pageSize an integer from 1 to 100, and status completed or refunded" }
+  ```
 
-```bash
-npm run dev:server
-npm run dev:client
-```
+**3. Create a refund**
 
-### Environment variables
+- **Method / path:** `POST /api/refunds`
+- **Request body:**
+  ```json
+  {
+    "orderId": "ORD-10482",
+    "unitIds": ["L1-2"],
+    "addons": [{ "unitId": "L2-1", "addonId": "A3" }],
+    "deliveryFee": true,
+    "reason": "other",
+    "remarks": "Customer complaint",
+    "channel": "original_payment_method"
+  }
+  ```
+  | Field | Type | Required | Notes |
+  | --- | --- | --- | --- |
+  | `orderId` | string | Yes | |
+  | `unitIds` | string[] | No | Units to refund, together with their paid add-ons |
+  | `addons` | `{ unitId, addonId }[]` | No | Add-ons to refund on their own (their unit must still be paid) |
+  | `deliveryFee` | boolean | No | `true` to refund the delivery fee |
+  | `reason` | `wrong_item` \| `missing_item` \| `quality_issue` \| `late_delivery` \| `other` | Yes | |
+  | `remarks` | string | Only when `reason` is `other` | Up to 50 characters |
+  | `channel` | `original_payment_method` \| `in_app_credit` | Yes | |
 
-| Variable | Used by | Default | Purpose |
-| --- | --- | --- | --- |
-| `PORT` | server | `4000` | API port |
-| `VITE_API_URL` | client | `/api` | API base URL baked into the client build |
-| `API_PROXY_TARGET` | client (Vite dev server) | `http://localhost:4000` | Where Vite proxies `/api` |
-| `SERVER_PORT` | Docker Compose | `4000` | Host port for the API container |
-| `CLIENT_PORT` | Docker Compose | `5173` (dev) / `8080` (prod) | Host port for the client container |
+  For a **full refund**, send only `orderId`, `reason` and `channel`. For a **partial refund**, add at least one of `unitIds`, `addons` or `deliveryFee`.
+- **Response `201`:**
+  ```json
+  {
+    "data": {
+      "refund": {
+        "refundId": "RF-1A2B3C4D",
+        "orderId": "ORD-10482",
+        "type": "partial",
+        "unitIds": ["L1-2"],
+        "addons": [{ "unitId": "L2-1", "addonId": "A3" }],
+        "deliveryFee": true,
+        "amount": 21.9,
+        "currency": "MYR",
+        "reason": "other",
+        "remarks": "Customer complaint",
+        "channel": "original_payment_method",
+        "createdAt": "2026-12-18T03:00:00.000Z"
+      },
+      "order": Order
+    }
+  }
+  ```
+  `type` is `full` or `partial`, and `order` is the order after the refund.
+- **Errors** (`{ "error": string }`):
+  - `400`: invalid body, nothing selected, or a unit or add-on that isn't in the order
+  - `404`: order not found
+  - `409`: already refunded, add-on on a refunded unit, or cancelled order
 
-## Running with Docker
+**4. Order status options**
 
-The stacks are built from the repo root because the workspaces share one `package-lock.json`.
+- **Method / path:** `GET /api/orders/statuses`
+- **Request:** none
+- **Response `200`** (`{ "data": SelectOption[] }`):
+  ```json
+  { "data": [{ "value": "completed", "label": "Completed" }, { "value": "refunded", "label": "Refunded" }] }
+  ```
 
-### Development (hot reload)
+**5. Refund reason options**
 
-```bash
-npm run docker:dev        # docker compose -f compose.dev.yaml up --build
-npm run docker:dev:down
-```
+- **Method / path:** `GET /api/refunds/reasons`
+- **Request:** none
+- **Response `200`** (`{ "data": SelectOption[] }`):
+  ```json
+  {
+    "data": [
+      { "value": "wrong_item", "label": "Wrong Item" },
+      { "value": "missing_item", "label": "Missing Item" },
+      { "value": "quality_issue", "label": "Quality Issue" },
+      { "value": "late_delivery", "label": "Late Delivery" },
+      { "value": "other", "label": "Other" }
+    ]
+  }
+  ```
 
-| Service | URL |
-| --- | --- |
-| Client (Vite) | http://localhost:5173 |
-| API | http://localhost:4000 |
+**6. Refund channel options**
 
-`src/` and `tests/` of both apps are mounted into the containers, so code changes reload straight away. After changing `package.json`, `vite.config.ts` or `tsconfig*.json`, run the command again with `--build`.
+- **Method / path:** `GET /api/refunds/channels`
+- **Request:** none
+- **Response `200`** (`{ "data": SelectOption[] }`):
+  ```json
+  {
+    "data": [
+      { "value": "original_payment_method", "label": "Original Payment Method" },
+      { "value": "in_app_credit", "label": "In-App Credit" }
+    ]
+  }
+  ```
 
-### Production-like
+**7. Reset data**
 
-```bash
-npm run docker:up         # docker compose up --build -d
-npm run docker:down
-```
+- **Method / path:** `POST /api/orders/reset`
+- **Request:** none (no body)
+- **Response `200`:** every order, restored to the seed data, with no pagination:
+  ```json
+  { "data": [ Order ] }
+  ```
 
-| Service | URL |
-| --- | --- |
-| Client (nginx) | http://localhost:8080 |
-| API | http://localhost:4000 |
+b) Refund Calculations
+- Refund amount is calculated on frontend for displaying in step 2 (review details popup), on confirm refund, backend will calculate back the refund amounts with few added validation to check whether the amount is correct and the items is not yet refunded. The success message from backend will shows the confirmed amount that is refunded. The confirmation popup is also important to make sure user see the intended refund amount and all important details before confirming the refund process.
 
-### Port already in use
+c)
+- Assumptions/comments : On the sample data, the requirements states that "when a drink is refunded, all its add-ons must be refunded", but on sample data the on item lineId L2 - unitId L2-2 the status is "refunded" but the addons is in "paid" status instead of "refunded", I assume this is a wrong data value. If the drink is refunded, all the addons status should be "refunded" as sample on lineId L1 - unitId L1-1 addonId A1
 
-```bash
-SERVER_PORT=4001 CLIENT_PORT=8081 npm run docker:up
-SERVER_PORT=4001 CLIENT_PORT=5174 npm run docker:dev
-```
 
-## Running tests
+d) 
+- The backend will return all needed constant values such as the order status, reason options, channels and will handle all calculations logic, with its own validation. So that the contant variable is tally across backend and frontend. Backend have its own validation to handle/block some cases such as : -blocking same user refunding the same order/items/add-ons, -blocking of duplicate refunds requests, -refund within specific timeline, -making sure the price is correct.
 
-```bash
-npm test                      # server + client
-npm test -w server            # server only
-npm test -w client            # client only
-npm run test:watch -w client  # watch mode (also works with -w server)
-npm run docker:test           # both, inside Docker
-```
 
-API tests with Postman/Newman. The API must be running first:
+- The frontend will also have its own validation on each form input/selection, added toast message to properly tells user that action success, create general component that is reusable in other pages/component, each features/pages added need to have tests to make sure the changes does not affect other module/pages.
 
-```bash
-npm run test:api              # against http://localhost:4000
-npm run test:api:docker       # against http://localhost:4001
-```
 
-Other checks:
-
-```bash
-npm run typecheck
-npm run build
-```
+e) Known limitations & next steps
+- Refund history popup to make sure user easier to track the refunded
+- Add frontend end-to-end playwright tests to make sure the test is more trustable and better.
+- documentations for each features.
+- Time Spent : 5-6 hours including practice/researching on the tech stack and folder structure for best practice.
+- AI Tools : Claude Code
