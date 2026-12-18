@@ -17,9 +17,10 @@
       "script": {
         "type": "text/javascript",
         "exec": [
-          "pm.test('Responds with JSON', () => {",
-          "  pm.response.to.have.header('Content-Type');",
-          "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+          "// Icons return images; every other endpoint returns JSON.",
+          "const isIcon = pm.request.url.getPath().startsWith('/api/icons');",
+          "pm.test('Responds with ' + (isIcon ? 'an SVG image' : 'JSON'), () => {",
+          "  pm.expect(pm.response.headers.get('Content-Type')).to.include(isIcon ? 'image/svg+xml' : 'application/json');",
           "});",
           "pm.test('Responds within 1000ms', () => {",
           "  pm.expect(pm.response.responseTime).to.be.below(1000);",
@@ -123,7 +124,7 @@
           "response": []
         },
         {
-          "name": "List orders",
+          "name": "List orders (default page)",
           "event": [
             {
               "listen": "test",
@@ -167,6 +168,11 @@
                   "  });",
                   "});",
                   "",
+                  "pm.test('Returns pagination meta for page 1', () => {",
+                  "  const { meta } = pm.response.json();",
+                  "  pm.expect(meta).to.eql({ page: 1, pageSize: 10, total: 5, totalPages: 1 });",
+                  "});",
+                  "",
                   "pm.test('Order ids are unique', () => {",
                   "  const ids = orders.map((o) => o.orderId);",
                   "  pm.expect(new Set(ids).size).to.eql(ids.length);",
@@ -193,7 +199,180 @@
                 "orders"
               ]
             },
-            "description": "Lists every order as `{ \"data\": Order[] }`."
+            "description": "Lists orders, paginated. Query params: `page` (default 1) and `pageSize` (default 10, max 100). Returns `{ \"data\": Order[], \"meta\": { page, pageSize, total, totalPages } }`."
+          },
+          "response": []
+        },
+        {
+          "name": "List orders (page 2, pageSize 2)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns orders 3 and 4', () => {",
+                  "  pm.expect(body.data.map((o) => o.orderId)).to.eql(['ORD-10484', 'ORD-10485']);",
+                  "});",
+                  "pm.test('Meta describes page 2 of 3', () => {",
+                  "  pm.expect(body.meta).to.eql({ page: 2, pageSize: 2, total: 5, totalPages: 3 });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders?page=2&pageSize=2",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "2"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "2"
+                }
+              ]
+            },
+            "description": "Second page with 2 orders per page."
+          },
+          "response": []
+        },
+        {
+          "name": "List orders (past the last page)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns no orders', () => pm.expect(body.data).to.eql([]));",
+                  "pm.test('Still reports the total', () => pm.expect(body.meta.total).to.eql(5));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders?page=99&pageSize=2",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "99"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "2"
+                }
+              ]
+            },
+            "description": "A page past the end returns an empty list with the real total."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Icons",
+      "item": [
+        {
+          "name": "Item icon by name",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Is an SVG', () => pm.expect(pm.response.text()).to.match(/^<svg /));",
+                  "pm.test('Shows 🥐', () => pm.expect(pm.response.text()).to.include('🥐'));",
+                  "pm.test('Is cacheable', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('public, max-age=86400'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/icons/Butter%20Croissant",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "icons",
+                "Butter%20Croissant"
+              ]
+            },
+            "description": "Sample icon image (SVG) for a menu item. The server picks it from keywords in the URL-encoded item name."
+          },
+          "response": []
+        },
+        {
+          "name": "Item icon fallback",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Is an SVG', () => pm.expect(pm.response.text()).to.match(/^<svg /));",
+                  "pm.test('Shows 🍽️', () => pm.expect(pm.response.text()).to.include('🍽️'));",
+                  "pm.test('Is cacheable', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('public, max-age=86400'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/icons/Mystery%20Box",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "icons",
+                "Mystery%20Box"
+              ]
+            },
+            "description": "Unknown items get the default icon."
           },
           "response": []
         }
@@ -202,6 +381,52 @@
     {
       "name": "Errors",
       "item": [
+        {
+          "name": "Invalid pagination returns 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Explains the error', () => pm.expect(pm.response.json().error).to.include('Invalid query'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders?page=0&pageSize=500",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "500"
+                }
+              ]
+            },
+            "description": "`page` must be an integer >= 1 and `pageSize` an integer from 1 to 100; otherwise `400 { \"error\": string }`."
+          },
+          "response": []
+        },
         {
           "name": "Unknown route returns 404",
           "event": [

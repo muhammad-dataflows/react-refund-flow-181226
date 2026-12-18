@@ -3,7 +3,6 @@ import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
 
-/** Render with a fresh QueryClient and an in-memory router. */
 export function renderWithProviders(ui: ReactElement, { route = '/' } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(

@@ -1,9 +1,6 @@
 import type { Order } from './orders.types.js';
 
-/**
- * Mock seed data. The store starts from (and resets to) this list.
- * Never mutate it directly: the store works on a deep copy.
- */
+/** Never mutate: resetOrders() restores from this. The store works on a deep copy. */
 export const ordersSeed: readonly Order[] = [
   {
     orderId: 'ORD-10482',
