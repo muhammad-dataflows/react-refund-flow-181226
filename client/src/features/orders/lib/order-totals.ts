@@ -1,8 +1,5 @@
+import { fromCents, toCents } from '@/shared/lib/money';
 import type { Order, OrderItem, OrderUnit } from '../types';
-
-/** Money is summed in integer cents to avoid floating point drift (0.1 + 0.2). */
-const toCents = (amount: number) => Math.round(amount * 100);
-const fromCents = (cents: number) => cents / 100;
 
 export function unitTotal(item: OrderItem, unit: OrderUnit): number {
   const cents = unit.addons.reduce((sum, addon) => sum + toCents(addon.unitPrice), toCents(item.unitPrice));
@@ -17,6 +14,17 @@ export function itemTotal(item: OrderItem): number {
 export function orderTotal(order: Order): number {
   const items = order.items.reduce((sum, item) => sum + toCents(itemTotal(item)), 0);
   return fromCents(items + toCents(order.deliveryFee));
+}
+
+export function refundedTotal(order: Order): number {
+  let cents = order.deliveryFeeStatus === 'refunded' ? toCents(order.deliveryFee) : 0;
+  for (const item of order.items) {
+    for (const unit of item.units) {
+      if (unit.status === 'refunded') cents += toCents(item.unitPrice);
+      for (const addon of unit.addons) if (addon.status === 'refunded') cents += toCents(addon.unitPrice);
+    }
+  }
+  return fromCents(cents);
 }
 
 export function countUnits(order: Order): number {

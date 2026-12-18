@@ -33,17 +33,22 @@ Package manager is **npm** only. Do not add yarn/pnpm/bun lockfiles.
 - Follow the existing naming conventions:
   - React components and pages: `PascalCase.tsx` (e.g. `OrderListPage.tsx`)
   - Hooks: `useSomething.ts`
-  - Server files: `<feature>.<role>.ts` (e.g. `orders.routes.ts`, `orders.store.ts`, `orders.types.ts`)
+  - Server files: `<feature>.<role>.ts` (e.g. `orders.controller.ts`, `orders.store.ts`, `orders.types.ts`)
   - Tests: `*.test.ts` / `*.test.tsx` under the workspace's `tests/` folder (see rule 2), never inside `src/`
 - Named exports only (no default exports), except where a tool requires one.
 - Client imports use the `@/` alias for `src/`; relative imports only within the same feature.
+- Each import statement stays on one line, however many names it brings in (`import { a, b, c } from '…';`), with the names sorted alphabetically. Never wrap an import's names over several lines.
 - All HTTP goes through the shared axios instance; all server data goes through TanStack Query hooks. Never fetch in `useEffect`.
 - Zustand is for client-only UI state; never mirror server data into a Zustand store.
 - Comments only for complex or non-obvious logic: why something is done, a hidden rule or constraint, a workaround, or where a magic number comes from. Never comment what the code already says (what a function, route, variable or JSX block does), and don't add section-divider or banner comments. Remove such comments when you touch the code.
 - Clickable controls get the hand cursor from the base rule in `client/src/app/styles.css`; don't add `cursor-pointer` per component.
 - Form validation schemas are Zod; derive form types with `z.infer`.
+- Dropdown options (order statuses, refund reasons, channels) come from the API as `{ value, label }[]` (`SelectOption`), never hard-coded on the client. The client keeps only the value types (mirrored from the server) for Zod validation. Fetch options with a `useQuery` hook with `staleTime: Infinity`, and show loading and error states on the dropdown.
 - API responses are wrapped as `{ data: ... }`; paginated lists add `meta: { page, pageSize, total, totalPages }` (see `server/src/shared/pagination.ts`); errors are `{ error: string }`.
-- Client order types in `client/src/features/orders/types.ts` mirror `server/src/features/orders/orders.types.ts`; keep both in sync.
+- Client order types in `client/src/features/orders/types.ts` mirror `server/src/features/orders/orders.types.ts`; keep both in sync. The same goes for refund types (`features/refunds/types.ts` ↔ `refunds.types.ts`).
+- The refund amount is calculated on both sides: `client/src/features/refunds/lib/refund-selection.ts` (live total) and `server/src/features/refunds/refund-calculation.ts` (what is actually refunded). A rule change must update both and both test files with the same cases.
+- Generic UI goes in `client/src/shared/components/` and is reused, never re-implemented in a feature: `Button`, `Checkbox`, `Modal` (+ `ModalBody`, `ModalFooter`), `ConfirmDialog` for every "are you sure?" prompt, `Steps`, `Pagination`, `Spinner`, `StatusBadge`, and `Toaster` for success messages (show one with `useToastStore`'s `showToast` from `client/src/shared/store/toast-store.ts`; the `Toaster` is mounted once in `AppProviders`). Build them on Radix primitives.
+- Show API errors with `getErrorMessage` from `client/src/shared/api/errors.ts`.
 - Run `npm run typecheck` and `npm test` before calling work done.
 
 ### 2. Include tests for each feature
@@ -59,6 +64,8 @@ Package manager is **npm** only. Do not add yarn/pnpm/bun lockfiles.
 ### 3. Use a feature-based folder structure
 Group code by feature, not by file type. Shared, feature-agnostic code goes in `shared/`.
 
+On the server, `server/src/app.ts` lists every API route with its full path and the controller function that handles it, and nothing else: `app.get('/api/orders/statuses', listOrderStatuses);`. No handler logic, per-feature routers or `*.routes.ts` files. All request handling (parsing and validating input, calling the store and business logic, choosing the status code and response) lives in `features/<feature>/<feature>.controller.ts`, one exported function per route.
+
 ```
 client/src/
   app/                 # bootstrapping: providers, router, global styles
@@ -73,7 +80,7 @@ client/src/
       lib/             # pure logic (e.g. calculations)
       types.ts
       routes.tsx       # the feature's RouteObject[]
-  shared/              # cross-feature: api/, components/, lib/, hooks/
+  shared/              # cross-feature: api/, components/, lib/, hooks/, store/
 
 client/tests/         # mirrors client/src/
   setup.ts             # global Vitest setup
@@ -82,11 +89,11 @@ client/tests/         # mirrors client/src/
   shared/, app/
 
 server/src/
-  app.ts               # createApp(): middleware + route mounting
+  app.ts               # createApp(): middleware + every API route → controller
   index.ts             # starts the HTTP server
   features/
     <feature>/
-      <feature>.routes.ts
+      <feature>.controller.ts  # one handler per route: validate, call logic, respond
       <feature>.store.ts   # in-memory data access
       <feature>.seed.ts    # mock seed data
       <feature>.types.ts
