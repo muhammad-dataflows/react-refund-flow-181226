@@ -170,6 +170,18 @@ b) Refund Calculations
 c)
 - Assumptions/comments : On the sample data, the requirements states that "when a drink is refunded, all its add-ons must be refunded", but on sample data the on item lineId L2 - unitId L2-2 the status is "refunded" but the addons is in "paid" status instead of "refunded", I assume this is a wrong data value. If the drink is refunded, all the addons status should be "refunded" as sample on lineId L1 - unitId L1-1 addonId A1
 
+- Questions & Comments for PM : 
+  - Need confirmation on sample data issue, on all add-ons must be refunded when a drink is refunded. 
+  - Do the user need to specify the remarks, when choosing "Other" reason on the refund popup, and whether it is optional/required.
+  - Do we need to also provide multiple language/timezone support ? for multi-country support.
+  - When user select the full-refund, does it include the shipping fee ?
+  - Is there a limit on how many time does a user able to do partial refund on 1 order ? currently no limit on how many times does the user able to the partial refund on an order. And is there a time limit on how many days from the orders made customer able to request a refund.
+  - Will this refund process be accessible on all user ? or will be controlled by roles users ? 
+
+- Questions & Comments for Designer :
+  - Do we need to add a popup message showing the refund is successful ? sometime the refund will be rejected, for now will use the Toast error to show whether the refund is success or fail. The message is important to let user know their refund process is sucess or not.
+  - On the orders page, how many orders need to display on the page, and do we need to put image on each item/add-ons ?
+  - Will there be a mockup for mobile view templates?
 
 d) 
 - The backend will return all needed constant values such as the order status, reason options, channels and will handle all calculations logic, with its own validation. So that the contant variable is tally across backend and frontend. Backend have its own validation to handle/block some cases such as : -blocking same user refunding the same order/items/add-ons, -blocking of duplicate refunds requests, -refund within specific timeline, -making sure the price is correct.
